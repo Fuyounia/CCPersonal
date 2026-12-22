@@ -140,9 +140,34 @@
     const b = document.createElement('button');
     b.textContent = 'Delete';
     b.onclick = () => {
+      stopEditing();
       events[day] = events[day].filter(x => x !== ev);
       if (!events[day].length) delete events[day];
       persist(day); render();
+    };
+    return b;
+  }
+
+  let editing = null;           // { day, key } of the event being edited
+  function stopEditing() {
+    if (!editing) return;
+    editing = null;
+    document.getElementById('ev-time').value = ''; document.getElementById('ev-text').value = '';
+    document.querySelector('#add-form button').textContent = 'Add';
+  }
+
+  function editBtn(day, ev) {
+    const b = document.createElement('button');
+    b.textContent = 'Edit';
+    b.style.marginLeft = 'auto';
+    b.onclick = () => {
+      selected = day;
+      const [y, m] = day.split('-').map(Number); view = new Date(y, m - 1, 1);
+      editing = { day, key: JSON.stringify(ev) };
+      document.getElementById('ev-time').value = ev.time || '';
+      document.getElementById('ev-text').value = ev.text;
+      document.querySelector('#add-form button').textContent = 'Save';
+      tab(false); render(); document.getElementById('ev-text').focus();
     };
     return b;
   }
@@ -151,7 +176,7 @@
     const li = document.createElement('li'), s = document.createElement('span');
     s.textContent = `${timeOf(ev)} - ${ev.text}`;
     s.style.fontWeight = 'normal';
-    li.append(s, deleteBtn(day, ev));
+    li.append(s, editBtn(day, ev), deleteBtn(day, ev));
     return li;
   }
 
@@ -175,7 +200,7 @@
         cell.classList.add('holiday'); cell.title = h;
         const li = document.createElement('li'); li.textContent = `${months[m]} ${d}: ${h}`; hl.appendChild(li);
       }
-      cell.onclick = () => { selected = day; render(); document.getElementById('ev-text').focus(); };
+      cell.onclick = () => { stopEditing(); selected = day; render(); document.getElementById('ev-text').focus(); };
       grid.appendChild(cell);
     }
     renderPanel(); renderList();
@@ -210,14 +235,18 @@
   function addEvent() {
     const text = document.getElementById('ev-text').value.trim();
     if (!selected || !text) return false;
-    (events[selected] = events[selected] || []).push({ time: document.getElementById('ev-time').value, text });
+    const entry = { time: document.getElementById('ev-time').value, text };
+    const list = events[selected] = events[selected] || [];
+    const i = editing && editing.day === selected ? list.findIndex(x => JSON.stringify(x) === editing.key) : -1;
+    if (i >= 0) list[i] = entry; else list.push(entry);
+    stopEditing();
     document.getElementById('ev-text').value = '';
     persist(selected);
     return true;
   }
   document.getElementById('add-form').addEventListener('submit', e => { e.preventDefault(); if (addEvent()) render(); });
 
-  function saveOnClose() { addEvent(); try { localStorage.setItem(LS, JSON.stringify(events)); } catch (e) {} }
+  function saveOnClose() { if (!editing) addEvent(); try { localStorage.setItem(LS, JSON.stringify(events)); } catch (e) {} }
   window.addEventListener('pagehide', saveOnClose);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveOnClose(); });
 
